@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Интерактивный справочник элементарных функций</title>
+<style>
+  :root {
+    --bg: #f8fafc; --card: #ffffff; --text: #1e293b; --muted: #64748b;
+    --border: #e2e8f0; --radius: 14px; --shadow: 0 4px 14px rgba(0,0,0,0.06);
+    --shadow-lg: 0 8px 28px rgba(0,0,0,0.1);
+    --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --c-alg: #2563eb; --c-exp: #16a34a; --c-trig: #8b5cf6; --c-spec: #ea580c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: var(--font); background: var(--bg); color: var(--text); line-height: 1.5; padding: 24px 16px 40px; }
+  .wrap { max-width: 1100px; margin: 0 auto; }
+
+  header { text-align: center; margin-bottom: 28px; }
+  header h1 { font-size: clamp(1.4rem, 3vw, 1.8rem); font-weight: 800; margin-bottom: 6px; }
+  header p { color: var(--muted); font-size: 0.95rem; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-bottom: 24px; padding: 16px; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .search-box { flex: 1 1 280px; max-width: 400px; position: relative; }
+  .search-box input { width: 100%; padding: 12px 16px 12px 40px; border: 1px solid var(--border); border-radius: 10px; font-size: 0.95rem; transition: border 0.2s, box-shadow 0.2s; }
+  .search-box input:focus { outline: none; border-color: var(--c-alg); box-shadow: 0 0 0 3px rgba(37,99,235,0.15); }
+  .search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .filter-btn { padding: 8px 16px; border: 1px solid var(--border); background: #fff; border-radius: 20px; font-size: 0.85rem; font-weight: 500; cursor: pointer; transition: all 0.2s; color: var(--text); }
+  .filter-btn:hover { background: #f1f5f9; border-color: #94a3b8; }
+  .filter-btn.active { background: var(--c-alg); color: #fff; border-color: var(--c-alg); }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin: 24px 0; padding: 14px; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--muted); }
+  .legend-dot { width: 14px; height: 14px; border-radius: 4px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; margin-bottom: 32px; }
+  @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+
+  .card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; transition: transform 0.2s, box-shadow 0.2s; cursor: pointer; border-left: 4px solid var(--cat-color); }
+  .card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
+  .card-header { padding: 16px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .card-title { font-weight: 700; font-size: 1.05rem; }
+  .card-cat { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; padding: 4px 10px; border-radius: 12px; background: var(--cat-bg); color: var(--cat-color); flex-shrink: 0; }
+  .card-formula { padding: 0 18px 12px; font-size: 0.95rem; font-family: 'Courier New', monospace; color: #475569; }
+  .card-preview { padding: 0 18px 16px; font-size: 0.85rem; color: var(--muted); }
+  .card-arrow { margin-left: auto; color: var(--muted); font-size: 1.2rem; transition: transform 0.3s; }
+  .card.expanded .card-arrow { transform: rotate(180deg); }
+
+  .card-body { max-height: 0; overflow: hidden; transition: max-height 0.4s ease, padding 0.4s ease; background: #fafbfc; border-top: 1px solid var(--border); }
+  .card.expanded .card-body { max-height: 800px; padding: 18px; }
+  .props-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+  @media (max-width: 500px) { .props-grid { grid-template-columns: 1fr; } }
+  .prop-item { background: #fff; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); }
+  .prop-label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  .prop-value { font-size: 0.9rem; color: var(--text); }
+  .graph-container { width: 100%; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); background: #fff; }
+  canvas { display: block; width: 100%; height: auto; }
+
+  .cat-alg { --cat-color: var(--c-alg); --cat-bg: #dbeafe; }
+  .cat-exp { --cat-color: var(--c-exp); --cat-bg: #dcfce7; }
+  .cat-trig { --cat-color: var(--c-trig); --cat-bg: #ede9fe; }
+  .cat-spec { --cat-color: var(--c-spec); --cat-bg: #ffedd5; }
+
+  .note { text-align: center; font-size: 0.85rem; color: var(--muted); padding: 16px; background: #dbeafe; border-radius: var(--radius); margin-top: 20px; }
+  @media print { .controls, .legend, .note, .search-box { display: none !important; } .card { break-inside: avoid; box-shadow: none; border: 1px solid #ddd; } .card-body { max-height: none !important; padding: 12px 16px !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>📐 Элементарные функции: графики и свойства</h1>
+    <p>Интерактивный справочник для студентов и преподавателей</p>
+  </header>
+
+  <div class="controls">
+    <div class="search-box">
+      <span class="search-icon">🔍</span>
+      <input type="text" id="search" placeholder="Поиск по названию или свойству…">
+    </div>
+    <div class="filters" id="filters">
+      <button class="filter-btn active" data-cat="all">Все</button>
+      <button class="filter-btn" data-cat="alg">Алгебраические</button>
+      <button class="filter-btn" data-cat="exp">Показат./Логарифм.</button>
+      <button class="filter-btn" data-cat="trig">Тригонометрические</button>
+      <button class="filter-btn" data-cat="spec">Специальные</button>
+    </div>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:var(--c-alg)"></div> Алгебраические</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--c-exp)"></div> Показательные / Логарифмические</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--c-trig)"></div> Тригонометрические</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--c-spec)"></div> Специальные</div>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <div class="note">💡 <strong>Как использовать:</strong> Нажмите на карточку, чтобы развернуть таблицу свойств и увидеть интерактивный график. Графики строятся динамически на Canvas.</div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  const funcs = [
+    { name:"Линейная", formula:"f(x) = kx + b", cat:"alg", fn:x=>x, props:{ domain:"x ∈ ℝ", range:"y ∈ ℝ (k≠0)", parity:"Общая (b≠0), нечётная (b=0)", periodicity:"Нет", zeros:"x = −b/k", monotonicity:"Возрастает при k>0, убывает при k<0", extrema:"Нет", asymptotes:"Нет" }},
+    { name:"Квадратичная", formula:"f(x) = x²", cat:"alg", fn:x=>x*x, props:{ domain:"x ∈ ℝ", range:"y ∈ [0, ∞)", parity:"Чётная", periodicity:"Нет", zeros:"x = 0", monotonicity:"Убывает при x<0, возрастает при x>0", extrema:"Минимум (0; 0)", asymptotes:"Нет" }},
+    { name:"Кубическая", formula:"f(x) = x³", cat:"alg", fn:x=>x*x*x, props:{ domain:"x ∈ ℝ", range:"y ∈ ℝ", parity:"Нечётная", periodicity:"Нет", zeros:"x = 0", monotonicity:"Возрастает на всей области", extrema:"Нет (точка перегиба 0)", asymptotes:"Нет" }},
+    { name:"Обратная пропорц.", formula:"f(x) = 1/x", cat:"alg", fn:x=>x===0?NaN:1/x, props:{ domain:"x ∈ ℝ \\ {0}", range:"y ∈ ℝ \\ {0}", parity:"Нечётная", periodicity:"Нет", zeros:"Нет", monotonicity:"Убывает на (−∞;0) и (0;∞)", extrema:"Нет", asymptotes:"x=0, y=0" }},
+    { name:"Корень квадратный", formula:"f(x) = √x", cat:"alg", fn:x=>x>=0?Math.sqrt(x):NaN, props:{ domain:"x ∈ [0, ∞)", range:"y ∈ [0, ∞)", parity:"Общая", periodicity:"Нет", zeros:"x = 0", monotonicity:"Возрастает на всей области", extrema:"Минимум (0; 0)", asymptotes:"Нет" }},
+    { name:"Модуль", formula:"f(x) = |x|", cat:"spec", fn:x=>Math.abs(x), props:{ domain:"x ∈ ℝ", range:"y ∈ [0, ∞)", parity:"Чётная", periodicity:"Нет", zeros:"x = 0", monotonicity:"Убывает при x<0, возрастает при x>0", extrema:"Минимум (0; 0)", asymptotes:"Нет" }},
+    { name:"Экспонента", formula:"f(x) = eˣ", cat:"exp", fn:x=>Math.exp(x), props:{ domain:"x ∈ ℝ", range:"y ∈ (0, ∞)", parity:"Общая", periodicity:"Нет", zeros:"Нет", monotonicity:"Возрастает на всей области", extrema:"Нет", asymptotes:"y=0 (слева)" }},
+    { name:"Логарифм (натур.)", formula:"f(x) = ln x", cat:"exp", fn:x=>x>0?Math.log(x):NaN, props:{ domain:"x ∈ (0, ∞)", range:"y ∈ ℝ", parity:"Общая", periodicity:"Нет", zeros:"x = 1", monotonicity:"Возрастает на всей области", extrema:"Нет", asymptotes:"x=0" }},
+    { name:"Синус", formula:"f(x) = sin x", cat:"trig", fn:x=>Math.sin(x), props:{ domain:"x ∈ ℝ", range:"y ∈ [−1, 1]", parity:"Нечётная", periodicity:"T = 2π", zeros:"x = πk, k∈ℤ", monotonicity:"Чередуются интервалы возрастания/убывания", extrema:"Макс 1 (π/2+2πk), Мин −1 (−π/2+2πk)", asymptotes:"Нет" }},
+    { name:"Косинус", formula:"f(x) = cos x", cat:"trig", fn:x=>Math.cos(x), props:{ domain:"x ∈ ℝ", range:"y ∈ [−1, 1]", parity:"Чётная", periodicity:"T = 2π", zeros:"x = π/2 + πk", monotonicity:"Чередуются интервалы", extrema:"Макс 1 (2πk), Мин −1 (π+2πk)", asymptotes:"Нет" }},
+    { name:"Тангенс", formula:"f(x) = tg x", cat:"trig", fn:x=>Math.abs(Math.cos(x))<0.001?NaN:Math.tan(x), props:{ domain:"x ≠ π/2 + πk", range:"y ∈ ℝ", parity:"Нечётная", periodicity:"T = π", zeros:"x = πk", monotonicity:"Возрастает на каждом интервале области", extrema:"Нет", asymptotes:"x = π/2 + πk" }},
+    { name:"Котангенс", formula:"f(x) = ctg x", cat:"trig", fn:x=>Math.abs(Math.sin(x))<0.001?NaN:Math.cos(x)/Math.sin(x), props:{ domain:"x ≠ πk", range:"y ∈ ℝ", parity:"Нечётная", periodicity:"T = π", zeros:"x = π/2 + πk", monotonicity:"Убывает на каждом интервале области", extrema:"Нет", asymptotes:"x = πk" }}
+  ];
+
+  const grid = document.getElementById('grid');
+  const search = document.getElementById('search');
+  const filters = document.getElementById('filters');
+  let activeCat = 'all';
+  let activeQuery = '';
+
+  function drawGraph(canvas, fn, color) {
+    if (canvas.dataset.rendered === "true") return;
+    canvas.dataset.rendered = "true";
+    
+    const ctx = canvas.getContext('2d');
+    const w = 600, h = 300;
+    canvas.width = w; canvas.height = h;
+    
+    const cx = w/2, cy = h/2;
+    const scale = 25;
+    
+    // Grid
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+    for(let i = -12; i <= 12; i++) {
+      ctx.beginPath(); ctx.moveTo(cx + i*scale, 0); ctx.lineTo(cx + i*scale, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, cy + i*scale); ctx.lineTo(w, cy + i*scale); ctx.stroke();
+    }
+    // Axes
+    ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, h); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(w, cy); ctx.stroke();
+    
+    // Plot
+    ctx.strokeStyle = color; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+    ctx.beginPath();
+    let drawing = false;
+    const step = 0.05;
+    for(let x = -10; x <= 10; x += step) {
+      const y = fn(x);
+      if(!isFinite(y) || Math.abs(y) > 100) { drawing = false; continue; }
+      const px = cx + x * scale;
+      const py = cy - y * scale;
+      if(!drawing) { ctx.moveTo(px, py); drawing = true; }
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+
+  function render() {
+    grid.innerHTML = '';
+    const q = activeQuery.toLowerCase().trim();
+    const filtered = funcs.filter(f => {
+      const catMatch = activeCat === 'all' || f.cat === activeCat;
+      const textMatch = !q || f.name.toLowerCase().includes(q) || JSON.stringify(f.props).toLowerCase().includes(q);
+      return catMatch && textMatch;
+    });
+
+    if(filtered.length === 0) {
+      grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--muted);">Ничего не найдено.</div>`;
+      return;
+    }
+
+    filtered.forEach(f => {
+      const card = document.createElement('div');
+      card.className = `card cat-${f.cat}`;
+      card.innerHTML = `
+        <div class="card-header">
+          <div><div class="card-title">${f.name}</div><div class="card-cat">${f.formula}</div></div>
+          <div class="card-arrow">▾</div>
+        </div>
+        <div class="card-preview">Нажмите, чтобы увидеть свойства и график</div>
+        <div class="card-body">
+          <div class="props-grid">
+            ${Object.entries(f.props).map(([k,v]) => `<div class="prop-item"><div class="prop-label">${k}</div><div class="prop-value">${v}</div></div>`).join('')}
+          </div>
+          <div class="graph-container"><canvas width="600" height="300" id="g_${f.name.replace(/\s/g,'')}"></canvas></div>
+        </div>
+      `;
+      card.addEventListener('click', (e) => {
+        if(e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+        const wasExpanded = card.classList.contains('expanded');
+        document.querySelectorAll('.card.expanded').forEach(c => c.classList.remove('expanded'));
+        if(!wasExpanded) {
+          card.classList.add('expanded');
+          const canvas = card.querySelector('canvas');
+          const colors = { alg:'#2563eb', exp:'#16a34a', trig:'#8b5cf6', spec:'#ea580c' };
+          setTimeout(() => drawGraph(canvas, f.fn, colors[f.cat]), 50);
+        }
+      });
+      grid.appendChild(card);
+    });
+  }
+
+  filters.addEventListener('click', e => {
+    if(e.target.classList.contains('filter-btn')) {
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      e.target.classList.add('active');
+      activeCat = e.target.dataset.cat;
+      render();
+    }
+  });
+
+  let tId;
+  search.addEventListener('input', e => {
+    clearTimeout(tId);
+    tId = setTimeout(() => { activeQuery = e.target.value; render(); }, 150);
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
+
